@@ -134,15 +134,21 @@ async function start() {
   if (/(^|[#&])(access_token|error_code|error_description)=/.test(location.hash)) { location.replace('auth.html' + location.hash); return; }
   const root = document.getElementById('site');
   const slug = document.body.dataset.page || '';
+  // Privacy and terms are written into their HTML files, so they read correctly even without scripts.
+  // Only the header, footer and colours are added around them.
+  const fixed = document.getElementById('static-main');
   let c;
-  try { c = await loadContent(); } catch (e) { root.replaceChildren(h('p', { class: 'notice' }, 'This page could not be loaded. Please try again shortly.')); return; }
-  if (!c) { root.replaceChildren(h('p', { class: 'notice' }, 'This site has no content yet.')); return; }
+  try { c = await loadContent(); } catch (e) { if (!fixed) root.replaceChildren(h('p', { class: 'notice' }, 'This page could not be loaded. Please try again shortly.')); return; }
+  if (!c) { if (!fixed) root.replaceChildren(h('p', { class: 'notice' }, 'This site has no content yet.')); return; }
   const t = c.theme || {}, st = document.documentElement.style;
   st.setProperty('--accent', hex(t.accent, '#2456E6')); st.setProperty('--dark', hex(t.dark, '#14181F')); st.setProperty('--bg', hex(t.background, '#F4F5F7'));
-  const title = slug && c.pages?.[slug] ? `${c.pages[slug].title} – ${c.brand?.name || ''}` : c.brand?.pageTitle || c.brand?.name || '';
-  document.title = title;
-  document.querySelector('meta[name=description]')?.setAttribute('content', c.brand?.description || '');
-  root.replaceChildren(h('a', { class: 'skip', href: '#main' }, 'Skip to content'), header(c), Object.assign(slug ? page(c, slug) : home(c), { id: 'main' }), footer(c));
+  if (!fixed) {
+    document.title = slug && c.pages?.[slug] ? `${c.pages[slug].title} – ${c.brand?.name || ''}` : c.brand?.pageTitle || c.brand?.name || '';
+    document.querySelector('meta[name=description]')?.setAttribute('content', c.brand?.description || '');
+  }
+  const main = fixed || (slug ? page(c, slug) : home(c));
+  main.id = 'main';
+  root.replaceChildren(h('a', { class: 'skip', href: '#main' }, 'Skip to content'), header(c), main, footer(c));
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 if (document.getElementById('site')) start();

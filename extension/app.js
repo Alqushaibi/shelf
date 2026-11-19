@@ -5,6 +5,7 @@ import * as C from './cloud.js';
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#6E93FF', '#F2A25C', '#D9DEE6', '#7A8494', '#8FD3B6', '#E6A6C7'];
 const DT = 'application/x-shelf';
+const PRIVACY_URL = 'https://shelftabs.site/privacy.html';
 
 let state, sessions = [], tabs = [], allTabs = [], selfTabId = null, selfWindowId = null;
 const ui = { view: 'space', spaceId: null, folderId: null, open: new Set(), imp: null };
@@ -770,6 +771,8 @@ function accountView() {
         h('label', { for: 'auth-email' }, 'Email'), email,
         h('label', { for: 'auth-pw' }, 'Password'), pw,
         signup ? h('div', { class: 'small muted' }, 'At least 8 characters. We email you a link to confirm the address before you can sign in.') : null,
+        h('p', { class: 'small muted' }, 'When you sign in, your spaces, folders, collections, saved links, notes and tasks are stored on Shelf\'s servers so they sync between your browsers. Open tabs, session history and settings stay in this browser. ',
+          h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener' }, 'Privacy Policy')),
         h('button', { type: 'submit', class: 'btn primary', style: 'justify-content:center' }, signup ? 'Create account' : 'Sign in'),
         signup ? null : h('button', { type: 'button', class: 'fname', style: 'color:var(--blue);font-weight:500;min-height:36px;align-self:flex-start', onclick: forgot }, 'Forgot password?'), msg),
       h('p', { class: 'muted small' }, 'Without an account Shelf keeps working, with data stored in this browser only. Anything already here is uploaded to your account when you sign in.'),

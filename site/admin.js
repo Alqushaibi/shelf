@@ -97,7 +97,8 @@ function editor(email) {
     h('div', { class: 'a-head' }, h('h1', { class: 'grow' }, 'Site admin'), h('span', { class: 'a-hint' }, email),
       h('a', { class: 'btn ghost small', href: 'index.html', target: '_blank', rel: 'noopener' }, 'View site'),
       h('button', { type: 'button', class: 'btn ghost small', onclick: async () => { if (dirty && !confirm('Leave without saving your changes?')) return; await api.signOut(); location.reload(); } }, 'Sign out')),
-    ...Object.keys(content).map((k) => {
+    h('p', { class: 'a-hint' }, 'The Privacy Policy and Terms of Use are kept in privacy.html and terms.html in the repository, so they read correctly for reviewers and search engines. Edit them there.'),
+    ...Object.keys(content).filter((k) => k !== 'pages').map((k) => {
       const v = content[k];
       const body = Array.isArray(v) ? list(v, [k]) : typeof v === 'object' && v ? Object.keys(v).map((kk) => field(v[kk], [k, kk], (nv) => { v[kk] = nv; })) : field(v, [k], (nv) => { content[k] = nv; });
       return h('details', { class: 'a-panel' }, h('summary', {}, pretty(k)), h('div', { class: 'a-body' }, body));

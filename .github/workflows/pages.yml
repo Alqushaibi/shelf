@@ -39,6 +39,15 @@ jobs:
             sb_secret_*) echo "SUPABASE_KEY must be the publishable key, not a secret key." >&2; exit 1 ;;
           esac
           printf "export const SUPABASE_URL = '%s';\nexport const SUPABASE_KEY = '%s';\n" "$SUPABASE_URL" "$SUPABASE_KEY" > site/config.js
+      - name: Fill in the contact email on the privacy and terms pages
+        env:
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+        run: |
+          if [ -z "$CONTACT_EMAIL" ]; then
+            echo "Set the repository variable CONTACT_EMAIL (the address shown on the privacy and terms pages)." >&2
+            exit 1
+          fi
+          sed -i "s|__CONTACT_EMAIL__|$CONTACT_EMAIL|g" site/privacy.html site/terms.html
       - name: Package the extension so visitors can download it
         run: |
           mkdir -p build site/downloads

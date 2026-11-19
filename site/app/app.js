@@ -313,6 +313,7 @@ function loginView() {
     h('p', { class: 'small muted', style: 'text-align:center' }, 'or use your email'),
     h('label', { for: 'em' }, 'Email'), email, h('label', { for: 'pw' }, 'Password'), pw,
     signup ? h('p', { class: 'small muted' }, 'At least 8 characters. We email you a link to confirm the address before you can sign in.') : null,
+    h('p', { class: 'small muted' }, 'Your spaces, folders, collections, saved links, notes and tasks are stored on Shelf\'s servers so they sync between your devices. ', h('a', { href: '../privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy Policy')),
     h('button', { type: 'submit', class: 'btn primary block' }, signup ? 'Create account' : 'Sign in'),
     signup ? null : h('button', { type: 'button', class: 'btn block', style: 'border:0;background:transparent;color:var(--blue)', onclick: forgot }, 'Forgot password?'), msg);
 }
