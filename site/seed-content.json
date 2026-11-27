@@ -162,7 +162,7 @@
       },
       {
         "q": "Does Shelf replace my new tab page?",
-        "a": "Only if you ask it to. Settings has a switch to open Shelf in every new tab, and another to open it when the browser starts."
+        "a": "Yes, so your shelf is one keystroke away. If you prefer Chrome's own new tab page, switch it off in Shelf's Settings. Another switch opens Shelf when the browser starts."
       },
       {
         "q": "Who can see my saved tabs?",

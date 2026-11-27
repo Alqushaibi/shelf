@@ -88,7 +88,7 @@ Shelf turns a crowded tab strip into something you can find your way around.
 • Optional account: sync across browsers and share a space with others
 • Works without an account, with everything kept in your browser
 
-Shelf does not replace your new tab page unless you switch that on in Settings. It is open source.
+Shelf opens in every new tab, so your shelf is one keystroke away. Prefer Chrome's own new tab page? Switch it off in Shelf's Settings. It is open source.
 
 ## Privacy tab answers
 

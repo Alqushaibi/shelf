@@ -136,7 +136,7 @@ async function save(fn) {
 /* ---------- data helpers ---------- */
 const space = () => data.spaces.find((s) => s.id === ui.spaceId) || data.spaces[0];
 const folder = (id) => data.folders.find((f) => f.id === id);
-const subfolders = (sid, pid) => data.folders.filter((f) => f.space_id === sid && (f.parent_id || null) === (pid || null)).sort((a, b) => a.name.localeCompare(b.name));
+const subfolders = (sid, pid) => data.folders.filter((f) => f.space_id === sid && (f.parent_id || null) === (pid || null)).sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9) || a.name.localeCompare(b.name));
 const colsIn = (sid, fid) => data.collections.filter((c) => c.space_id === sid && (c.folder_id || null) === (fid || null)).sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9));
 function descendants(fid) { const out = [fid]; for (const f of data.folders.filter((x) => x.parent_id === fid)) out.push(...descendants(f.id)); return out; }
 function path(fid) { const p = []; let f = folder(fid); while (f) { p.unshift(f); f = folder(f.parent_id); } return p; }

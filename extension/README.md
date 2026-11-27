@@ -12,13 +12,13 @@ A Chrome / Edge extension that organizes tabs into spaces, nested folders and co
 4. Click **Load unpacked** and choose this `extension` folder.
 5. Click the Shelf toolbar icon, or press `Alt+Shift+S`, to open the dashboard.
 
-Shelf does not replace the new tab page unless you ask it to: **Settings** has switches for opening Shelf at browser start-up and in every new tab, and the address to paste for the Home button.
+Shelf is the new tab page: new tabs open straight into Shelf with an empty, focused address bar. **Settings** can switch this off (new tabs then show Chrome's own page), turn on opening Shelf at browser start-up, and gives the address to paste for the Home button.
 
 ## What works
 
 - **Spaces, nested folders, collections** – any depth. Drag a collection or folder onto another folder (in the page or the sidebar) to move it.
 - **Saving tabs** – drag an open tab onto a collection, use the + on a tab, or "Save all".
-- **Reorder by dragging** – drag a link above or below another link, in the same or another collection; drag a collection by its title onto another collection to place it before or after. The order of collections syncs once the database has the `position` column (see below).
+- **Reorder by dragging** – drag a link above or below another link, in the same or another collection; drag a collection by its title onto another collection to place it before or after. In the left sidebar, drag spaces, folders and collections up or down; dropping a folder on the middle of another folder moves it inside. Folder and collection order syncs once the database has the `position` columns (see below); space order is kept per browser.
 - **Hide the sidebars** – the two buttons at the top corners of the page hide or show the left sidebar and the open-tabs panel.
 - **Collapse and expand** – the arrow on a collection folds it to one line; "Collapse all" / "Expand all" does the whole view. Remembered per browser.
 - **Notes and tasks** – per link (title and note) and per collection (checklist and note).

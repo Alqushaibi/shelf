@@ -1,7 +1,7 @@
 // Data layer. Everything lives in chrome.storage.local for now.
 // Records carry uuid ids and timestamps so they can sync to a server later.
 export const uid = () => crypto.randomUUID();
-export const DEFAULT_SETTINGS = { autoSave: true, autoSaveMinutes: 10, sleepEnabled: false, sleepMinutes: 30, onStartup: false, newTab: false };
+export const DEFAULT_SETTINGS = { autoSave: true, autoSaveMinutes: 10, sleepEnabled: false, sleepMinutes: 30, onStartup: false, newTab: true };
 // Identifies this page, so other open Shelf tabs can tell whose save they are seeing.
 export const INSTANCE = uid();
 const MAX_SESSIONS = 60;

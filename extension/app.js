@@ -95,7 +95,19 @@ const sure = (title, text, okLabel = 'Delete') => modal(title, h('p', {}, text),
 /* ---------- state helpers ---------- */
 const space = () => state.spaces.find((s) => s.id === ui.spaceId) || state.spaces[0];
 const folder = (id) => state.folders.find((f) => f.id === id);
-const subfolders = (spaceId, parentId) => state.folders.filter((f) => f.spaceId === spaceId && (f.parentId || null) === (parentId || null));
+// Folders and collections keep an order ("position", synced). Spaces keep theirs per browser, in settings.
+const byPos = (list) => [...list].sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9));
+const subfolders = (spaceId, parentId) => byPos(state.folders.filter((f) => f.spaceId === spaceId && (f.parentId || null) === (parentId || null)));
+function orderedSpaces() {
+  const o = state.settings.spaceOrder || [], at = (s) => { const i = o.indexOf(s.id); return i < 0 ? 1e9 : i; };
+  return [...state.spaces].sort((a, b) => at(a) - at(b));
+}
+// Put `moving` just before or after `target` in `list`, and number the list 1, 2, 3…
+function place(list, moving, target, side) {
+  const arr = list.filter((x) => x !== moving);
+  arr.splice(arr.indexOf(target) + (side === 'after' ? 1 : 0), 0, moving);
+  arr.forEach((x, i) => { if (x.position !== i + 1) x.position = i + 1; });
+}
 const colsIn = (spaceId, folderId) => state.collections.filter((c) => c.spaceId === spaceId && (c.folderId || null) === (folderId || null));
 function descendants(fid) { const out = [fid]; for (const f of state.folders.filter((x) => x.parentId === fid)) out.push(...descendants(f.id)); return out; }
 function folderCount(fid) { const ids = new Set(descendants(fid)); return state.collections.filter((c) => ids.has(c.folderId)).reduce((n, c) => n + c.items.length, 0); }
@@ -122,16 +134,19 @@ function go(spaceId, folderId = null) {
 const drag = (data) => ({ draggable: true, ondragstart: (e) => { e.dataTransfer.setData(DT, JSON.stringify(data)); e.dataTransfer.setData(DT + '-' + data.kind, '1'); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); } });
 // opts.kinds limits what the target accepts. opts.axis maps a kind to 'x' or 'y' for targets where the
 // drop position matters: onDrop then gets 'before' or 'after', by which half of the target the pointer is in.
+// 'x3' and 'y3' add a middle zone: the outer thirds give 'before' / 'after', the middle gives 'inside'.
 function dropzone(el, onDrop, opts = {}) {
   const kindOf = (e) => { const t = [...e.dataTransfer.types]; if (!t.includes(DT)) return null; const k = t.find((x) => x.startsWith(DT + '-')); return k ? k.slice(DT.length + 1) : 'any'; };
   const accepts = (k) => k && (!opts.kinds || opts.kinds.includes(k));
   const sideOf = (e, k) => {
     const axis = opts.axis && opts.axis[k]; if (!axis) return null;
     const r = el.getBoundingClientRect();
-    return (axis === 'y' ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2) ? 'before' : 'after';
+    const f = axis[0] === 'y' ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+    if (axis.endsWith('3')) return f < 0.3 ? 'before' : f > 0.7 ? 'after' : 'inside';
+    return f < 0.5 ? 'before' : 'after';
   };
   const clear = () => el.classList.remove('over', 'drop-before', 'drop-after');
-  el.addEventListener('dragover', (e) => { const k = kindOf(e); if (!accepts(k)) return; e.preventDefault(); e.stopPropagation(); clear(); const s = sideOf(e, k); el.classList.add(s ? 'drop-' + s : 'over'); });
+  el.addEventListener('dragover', (e) => { const k = kindOf(e); if (!accepts(k)) return; e.preventDefault(); e.stopPropagation(); clear(); const s = sideOf(e, k); el.classList.add(s && s !== 'inside' ? 'drop-' + s : 'over'); });
   el.addEventListener('dragleave', clear);
   el.addEventListener('drop', (e) => {
     const k = kindOf(e); clear(); if (!accepts(k)) return;
@@ -141,7 +156,7 @@ function dropzone(el, onDrop, opts = {}) {
   });
   return el;
 }
-const sortCols = (list) => [...list].sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9));
+const sortCols = byPos;
 function addTab(c, t) { if (isWeb(t.url) && !c.items.some((i) => i.url === t.url)) { c.items.push(mkItem(t.url, t.title)); return true; } return false; }
 // Dropping on a link inside a collection: put the dragged link or tab just before or after it.
 function dropOnItem(c, target, d, side) {
@@ -176,14 +191,39 @@ function dropOnCollection(c, d, side) {
   } else return;
   commit();
 }
+// Move folder f (with everything inside it) under parentId in spaceId. False if that would put it inside itself.
+function moveFolder(f, spaceId, parentId) {
+  const ids = descendants(f.id);
+  if (parentId && ids.includes(parentId)) { toast('A folder cannot be moved inside itself.'); return false; }
+  f.parentId = parentId || null;
+  for (const id of ids) { folder(id).spaceId = spaceId; state.collections.filter((c) => c.folderId === id).forEach((c) => { c.spaceId = spaceId; }); }
+  return true;
+}
+// Dropping on a folder row or card: near its top or bottom edge reorders, the middle moves into it.
+function dropNearFolder(f, d, side) {
+  if (d.kind === 'folder' && (side === 'before' || side === 'after')) {
+    const m = folder(d.id); if (!m || m === f) return;
+    if (!moveFolder(m, f.spaceId, f.parentId)) return;
+    place(subfolders(f.spaceId, f.parentId), m, f, side);
+    return commit();
+  }
+  dropOnFolder(f.spaceId, f.id, d);
+}
+function dropOnSpace(sp, d, side) {
+  if (d.kind === 'space') {
+    const ids = orderedSpaces().map((s) => s.id).filter((id) => id !== d.id);
+    if (!state.spaces.some((s) => s.id === d.id) || d.id === sp.id) return;
+    ids.splice(ids.indexOf(sp.id) + (side === 'after' ? 1 : 0), 0, d.id);
+    state.settings.spaceOrder = ids;
+    return commit();
+  }
+  dropOnFolder(sp.id, null, d);
+}
 function dropOnFolder(spaceId, folderId, d) {
   if (d.kind === 'col') { const c = state.collections.find((x) => x.id === d.colId); if (!c) return; c.spaceId = spaceId; c.folderId = folderId || null; }
   else if (d.kind === 'folder') {
     const f = folder(d.id); if (!f || f.id === folderId) return;
-    const ids = descendants(f.id);
-    if (folderId && ids.includes(folderId)) return toast('A folder cannot be moved inside itself.');
-    f.parentId = folderId || null;
-    for (const id of ids) { folder(id).spaceId = spaceId; state.collections.filter((c) => c.folderId === id).forEach((c) => { c.spaceId = spaceId; }); }
+    if (!moveFolder(f, spaceId, folderId)) return;
   } else if (d.kind === 'tab') {
     const t = allTabs.find((x) => x.id === d.tabId); if (!t || !isWeb(t.url)) return;
     newCol(t.title || host(t.url), [mkItem(t.url, t.title)], folderId, spaceId);
@@ -242,18 +282,24 @@ async function saveTabTo(t) {
 /* ---------- sidebar ---------- */
 function renderSide() {
   const navBtn = (label, icon, view) => h('button', { class: 'navitem' + (ui.view === view ? ' active' : ''), onclick: () => { ui.view = view; render(); } }, ic(icon), h('span', { class: 'grow' }, label));
-  const folderRows = (spaceId, parentId, depth) => subfolders(spaceId, parentId).flatMap((f) => {
-    const kids = subfolders(spaceId, f.id), isOpen = ui.open.has(f.id);
+  const colRows = (spaceId, folderId, depth) => sortCols(colsIn(spaceId, folderId)).map((c) => dropzone(
+    h('button', { class: 'navitem sub', style: `padding-left:${32 + depth * 14}px`, title: c.name, onclick: () => { ui.focusCol = c.id; go(spaceId, folderId); }, ...drag({ kind: 'col', colId: c.id }) },
+      ic('layers', 14), h('span', { class: 'grow ellip' }, c.name), h('span', { class: 'count' }, c.items.length)),
+    (d, side) => dropOnCollection(c, d, side), { kinds: ['col', 'tab', 'item'], axis: { col: 'y' } }));
+  const folderRows = (spaceId, parentId, depth) => [...subfolders(spaceId, parentId).flatMap((f) => {
+    const hasKids = subfolders(spaceId, f.id).length || colsIn(spaceId, f.id).length, isOpen = ui.open.has(f.id);
     const btn = dropzone(h('button', { class: 'navitem' + (ui.view === 'space' && ui.folderId === f.id ? ' active' : ''), onclick: () => go(spaceId, f.id), ...drag({ kind: 'folder', id: f.id }) },
-      ic('folder'), h('span', { class: 'grow ellip' }, f.name), h('span', { class: 'count' }, folderCount(f.id))), (d) => dropOnFolder(spaceId, f.id, d));
+      ic('folder'), h('span', { class: 'grow ellip' }, f.name), h('span', { class: 'count' }, folderCount(f.id))),
+      (d, side) => dropNearFolder(f, d, side), { axis: { folder: 'y3' } });
     const row = h('div', { class: 'treerow', style: `padding-left:${depth * 14}px` },
-      h('button', { class: 'chev' + (kids.length ? '' : ' blank'), 'aria-label': isOpen ? 'Collapse ' + f.name : 'Expand ' + f.name, 'aria-expanded': String(isOpen), onclick: () => { isOpen ? ui.open.delete(f.id) : ui.open.add(f.id); renderSide(); } }, ic(isOpen ? 'down' : 'right', 12)), btn);
+      h('button', { class: 'chev' + (hasKids ? '' : ' blank'), 'aria-label': isOpen ? 'Collapse ' + f.name : 'Expand ' + f.name, 'aria-expanded': String(isOpen), onclick: () => { isOpen ? ui.open.delete(f.id) : ui.open.add(f.id); renderSide(); } }, ic(isOpen ? 'down' : 'right', 12)), btn);
     return [row, ...(isOpen ? folderRows(spaceId, f.id, depth + 1) : [])];
-  });
-  const spaceRows = state.spaces.flatMap((sp) => {
+  }), ...colRows(spaceId, parentId, depth)];
+  const spaceRows = orderedSpaces().flatMap((sp) => {
     const current = sp.id === ui.spaceId;
-    const btn = dropzone(h('button', { class: 'navitem' + (ui.view === 'space' && current && !ui.folderId ? ' active' : ''), onclick: () => go(sp.id) },
-      h('span', { class: 'dot', style: 'background:' + sp.color }), h('span', { class: 'grow ellip' }, sp.name), h('span', { class: 'count' }, spaceCount(sp.id))), (d) => dropOnFolder(sp.id, null, d));
+    const btn = dropzone(h('button', { class: 'navitem' + (ui.view === 'space' && current && !ui.folderId ? ' active' : ''), onclick: () => go(sp.id), ...drag({ kind: 'space', id: sp.id }) },
+      h('span', { class: 'dot', style: 'background:' + sp.color }), h('span', { class: 'grow ellip' }, sp.name), h('span', { class: 'count' }, spaceCount(sp.id))),
+      (d, side) => dropOnSpace(sp, d, side), { axis: { space: 'y' } });
     return [btn, ...(current ? folderRows(sp.id, null, 0) : [])];
   });
   const asleep = allTabs.filter((t) => t.discarded).length;
@@ -328,7 +374,7 @@ function collectionCard(c) {
       addTask,
       h('textarea', { placeholder: 'Collection note', 'aria-label': 'Collection note', onchange: (e) => { c.note = e.target.value; S.save(state); } }, c.note || '')));
   const collapsed = isCollapsed(c);
-  const card = h('section', { class: 'card' + (collapsed ? ' collapsed' : '') },
+  const card = h('section', { class: 'card' + (collapsed ? ' collapsed' : '') + (ui.focusCol === c.id ? ' flash' : ''), 'data-col': c.id },
     h('header', { ...drag({ kind: 'col', colId: c.id }), title: 'Drag onto another collection to reorder, or onto a folder to move' },
       h('button', { class: 'ibtn', 'aria-expanded': String(!collapsed), 'aria-label': (collapsed ? 'Expand ' : 'Collapse ') + c.name, title: collapsed ? 'Expand' : 'Collapse', onclick: () => setCollapsed([c], !collapsed) }, ic(collapsed ? 'right' : 'down')),
       h('h2', { class: 'grow ellip' }, c.name),
@@ -382,7 +428,7 @@ function spaceView() {
       h('div', { class: 'grow' }, h('button', { class: 'fname ellip' }, x.name),
         h('div', { class: 'small muted' }, `${subfolders(sp.id, x.id).length} subfolder${subfolders(sp.id, x.id).length === 1 ? '' : 's'} · ${folderCount(x.id)} tab${folderCount(x.id) === 1 ? '' : 's'}`)),
       h('span', { class: 'acts' }, ibtn('edit', 'Rename folder', async () => { const n = await ask('Rename folder', x.name); if (n) { x.name = n; commit(); } }))),
-      (d) => dropOnFolder(sp.id, x.id, d)))) : null,
+      (d, side) => dropNearFolder(x, d, side), { axis: { folder: 'x3' } }))) : null,
     cols.length ? h('div', { class: 'cgrid' }, cols.map(collectionCard))
       : h('div', { class: 'empty' }, folders.length ? 'No collections at this level yet. Create one, or open a folder.' : 'Nothing here yet. Create a collection and drag open tabs onto it, or import your bookmarks.'),
   ];
@@ -816,8 +862,8 @@ function settingsView() {
     h('div', { class: 'cols' },
       h('section', { class: 'panel' }, h('h2', {}, 'Start-up and new tabs'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.onStartup, onchange: (e) => set('onStartup', e.target.checked) }), h('span', {}, 'Open Shelf when the browser starts')),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.newTab, onchange: (e) => set('newTab', e.target.checked) }), h('span', {}, 'Open Shelf in every new tab')),
-        h('p', { class: 'small muted' }, 'Turn the second option off at any time to get the browser\'s own new tab page back. Shelf also opens from its toolbar icon or with Alt+Shift+S.')),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.newTab, onchange: (e) => set('newTab', e.target.checked) }), h('span', {}, 'Show Shelf in every new tab')),
+        h('p', { class: 'small muted' }, 'Switch the second option off to get Chrome\'s own new tab page back. Shelf also opens from its toolbar icon or with Alt+Shift+S.')),
       h('section', { class: 'panel' }, h('h2', {}, 'Use Shelf as your home page'),
         h('p', { class: 'muted' }, 'The Home button is a browser setting, so it takes one paste:'),
         h('div', { class: 'row', style: 'flex-wrap:nowrap' }, addr, h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Address copied.'); } catch { addr.focus(); toast('Press Ctrl+C to copy the address.'); } } }, 'Copy')),
@@ -843,6 +889,7 @@ function render() {
   ui.stale = false;
   const view = ui.view === 'sessions' ? sessionsView() : ui.view === 'import' ? importView() : ui.view === 'account' ? accountView() : ui.view === 'settings' ? settingsView() : spaceView();
   $('#main').replaceChildren(edgebar, ...view.flat().filter(Boolean));
+  if (ui.focusCol) { const el = document.querySelector(`[data-col="${ui.focusCol}"]`); ui.focusCol = null; if (el) el.scrollIntoView({ block: 'center' }); }
   renderTabs();
 }
 let refreshTimer;
@@ -852,6 +899,12 @@ function refreshSoon() {
 }
 async function boot() {
   state = await S.load();
+  // Opened as the new tab page while the user has switched that off: show Chrome's own new tab page instead.
+  if (document.body.dataset.newtab && state.settings.newTab === false) {
+    const me = await chrome.tabs.getCurrent();
+    chrome.tabs.update(me ? me.id : undefined, { url: 'chrome://new-tab-page/' });
+    return;
+  }
   sessions = await S.getSessions();
   await loadTabs();
   ui.spaceId = state.spaces[0].id;

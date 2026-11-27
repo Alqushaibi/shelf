@@ -3,7 +3,8 @@ import { load, snapshot, sleepIdle } from './store.js';
 async function openDashboard() {
   const url = chrome.runtime.getURL('app.html');
   const tabs = await chrome.tabs.query({});
-  const existing = tabs.find((t) => (t.url || '').startsWith(url));
+  const nt = chrome.runtime.getURL('newtab.html');
+  const existing = tabs.find((t) => (t.url || '').startsWith(url) || (t.url || '').startsWith(nt));
   if (existing) {
     await chrome.tabs.update(existing.id, { active: true });
     await chrome.windows.update(existing.windowId, { focused: true });
@@ -22,13 +23,8 @@ chrome.runtime.onStartup.addListener(async () => {
   if (state?.settings?.onStartup) openDashboard();
 });
 
-// Optional: show Shelf in every new tab. Done here rather than in the manifest so it can be switched off.
-chrome.tabs.onCreated.addListener(async (tab) => {
-  const u = tab.pendingUrl || tab.url || '';
-  if (!/^[a-z]+:\/\/(newtab|new-tab-page)\/?$/.test(u)) return;
-  const { state } = await chrome.storage.local.get('state');
-  if (state?.settings?.newTab) chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('app.html') }).catch(() => {});
-});
+// New tabs open Shelf through the manifest's new-tab page (newtab.html); that page hands over to
+// Chrome's own new tab page when the user has switched the option off.
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name !== 'tick') return;

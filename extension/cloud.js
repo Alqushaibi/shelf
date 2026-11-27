@@ -174,8 +174,8 @@ const T = {
   },
   folders: {
     space: (r) => r.spaceId,
-    toRemote: (r) => ({ id: r.id, space_id: r.spaceId, parent_id: r.parentId || null, name: r.name }),
-    toLocal: (x) => ({ id: x.id, spaceId: x.space_id, parentId: x.parent_id || null, name: x.name }),
+    toRemote: (r) => ({ id: r.id, space_id: r.spaceId, parent_id: r.parentId || null, name: r.name, position: r.position ?? null }),
+    toLocal: (x) => ({ id: x.id, spaceId: x.space_id, parentId: x.parent_id || null, name: x.name, ...('position' in x ? { position: x.position } : {}) }),
   },
   collections: {
     space: (r) => r.spaceId,
@@ -186,7 +186,7 @@ const T = {
 const TABLES = ['spaces', 'folders', 'collections'];
 // Keeps the local order of collections when the server copy has no position (database not updated yet).
 const replace = (target, src) => { const pos = target.position; for (const k of Object.keys(target)) delete target[k]; Object.assign(target, src); if (!('position' in src) && pos != null) target.position = pos; };
-let noPositionColumn = false; // set for this page load if the database lacks collections.position
+const noPosition = new Set(); // tables found, on this page load, to lack the "position" column
 
 export async function sync(state) {
   const sess = await getSession();
@@ -295,12 +295,12 @@ export async function sync(state) {
   for (const l of plan.leave) await rest('DELETE', `space_members?space_id=eq.${l.id}&email=eq.${enc(email)}`);
   const strip = (row) => { const { position, ...rest } = row; return rest; };
   for (const t of TABLES) for (const part of chunks(plan.upserts[t], 200)) {
-    const rows = part.map((p) => (t === 'collections' && noPositionColumn ? strip(p.row) : p.row));
+    const rows = part.map((p) => (noPosition.has(t) ? strip(p.row) : p.row));
     try { await rest('POST', `${t}?on_conflict=id`, rows, up); }
     catch (e) {
       // An older database without the "position" column: sync everything else, keep the order on this browser only.
-      if (t !== 'collections' || noPositionColumn || !/position/i.test(e.message)) throw e;
-      noPositionColumn = true;
+      if (!['collections', 'folders'].includes(t) || noPosition.has(t) || !/position/i.test(e.message)) throw e;
+      noPosition.add(t);
       await rest('POST', `${t}?on_conflict=id`, rows.map(strip), up);
     }
   }
